@@ -105,6 +105,16 @@ h3.zone { margin: 18px 4px 8px; font-size: 15px; color: var(--bleu3); display: f
 .deux { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .photos.legende { grid-template-columns: repeat(2, 1fr); }
 .photos.legende input { width: 100%; margin-top: 4px; border: 1px solid var(--gris3); border-radius: 6px; padding: 7px; font-size: 14px; }
+/* tuiles zones / pathologies (A) et tri photo (C) */
+.tuiles-z { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.tz { position: relative; border: 2px solid var(--gris2); background: #fff; border-radius: 14px; padding: 14px 10px 12px; min-height: 104px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; font-size: 14.5px; line-height: 1.25; }
+.tz .ic { font-size: 30px; line-height: 1; }
+.tz .nm { font-weight: 600; }
+.tz.on { border-color: var(--vert); background: var(--vert-clair); }
+.tz.plus { border-style: dashed; color: var(--bleu3); }
+.tz .bd { position: absolute; top: 8px; right: 8px; background: var(--vert); color: #fff; font-size: 13px; font-weight: 700; border-radius: 12px; padding: 2px 8px; }
+.tz .grav { font-size: 12px; }
+.apercu { width: 100%; max-height: 34vh; object-fit: contain; background: #000; border-radius: 12px; display: block; margin-bottom: 4px; }
 
 </style>
 </head>
@@ -10354,7 +10364,7 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
    Tout reste dans le téléphone (aucun serveur). */
 (function (root) {
   'use strict';
-  var VERSION = '1.1.0';
+  var VERSION = '1.2.0';
   var RC = root.B2E_RELEVE, DEFS = RC.definitions(root.B2E_CATALOGUE_RELEVE), PDEF = {};
   DEFS.postes.forEach(function (p) { PDEF[p.id] = p; });
   var PIECES_TYPES = ['Séjour', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Entrée', 'Couloir', 'Bureau', 'Buanderie', 'Cellier', 'Garage', 'Sous-sol', 'Combles', 'Façades'];
@@ -10483,24 +10493,83 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
     return '<nav class="onglets"><button class="' + (actif === 'q' ? 'on' : '') + '" data-a="aller" data-h="#/r/' + r.id + '">📋 Quantités</button>' +
       '<button class="' + (actif === 'p' ? 'on' : '') + '" data-a="aller" data-h="#/r/' + r.id + '/patho">⚠️ Pathologies' + (n ? ' <span class="badge">' + n + '</span>' : '') + '</button></nav>';
   }
+  /* Icônes des zones et pathologies (emoji : lisibles et sans poids) */
+  var ICO_Z = { toit: '🏠', facade: '🧱', combles: '🪵', interieur: '🛋️', equip: '⚡', cave: '🕳️', autre: '➕' };
+  var ICO_P = { mousse: '🌿', tuiles: '🧩', amiante_toit: '☣️', faitage: '📐', gouttieres: '🌧️', debords: '🏚️', cheminee: '🏭',
+    fissure_ext: '⚡', enduit_ext: '🩹', pollution: '🌫️', vegetation: '🌱', capillarite: '💧', joints: '🧱', appuis: '🪟', bois_ext: '🪵',
+    charpente: '🪚', jour_toiture: '🕳️', infiltration_toit: '☔', xylophages: '🐛', isolant_combles: '🧶', vmc_install: '🌀', nuisibles: '🐀',
+    humidite: '💧', condensation: '🌡️', decollement: '🩹', fissure_int: '⚡', fuite: '🚰', menuiseries: '🪟', ventilation: '🌀', plomb: '🎨',
+    elec: '🔌', gaz: '🔥', conduit_fumee: '🏭', amiante_calorifuge: '☣️', amiante_conduit: '☣️', generateur: '♨️',
+    infiltration_cave: '☔', humidite_cave: '💧', vs_ventile: '🌀', plancher_bas: '🪜', reseaux: '🚰' };
+  function nbZone(r, z) { var P = r.pathologies || {}; return z.items.reduce(function (a, it) { return a + (((P[it[0]] || {}).photos || []).length); }, 0); }
+  function nbAutres(r) { var P = r.pathologies || {}; return Object.keys(P).filter(function (k) { return !RC.patho(k); }).reduce(function (a, k) { return a + ((P[k].photos || []).length); }, 0); }
+  function tuile(h, ico, nom, n, extra) { return '<button class="tz' + (n ? ' on' : '') + '" ' + h + '><span class="ic">' + ico + '</span><span class="nm">' + esc(nom) + '</span>' + (n ? '<span class="bd">' + n + '</span>' : '') + (extra || '') + '</button>'; }
+  function barrePhoto() {
+    return '<div class="bas"><label class="gros" style="margin:0">📷 Photo<input type="file" id="f-tri" accept="image/*" capture="environment" hidden></label>' +
+      '<label class="gros sec" style="margin:0">🖼 Photothèque<input type="file" id="f-tri-lib" accept="image/*" multiple hidden></label></div>';
+  }
   function vuePathos(r) {
-    var P = r.pathologies || {}, h = haut(r.reference || 'Relevé', r.adresse, '#/') + onglets(r, 'p') + '<main><p class="aide">Touchez une pathologie pour y ranger les photos. Vous pouvez y revenir quand vous voulez.</p>';
-    function ligne(id, nom) {
-      var x = P[id] || {}, n = (x.photos || []).length, g = (RC.GRAVITES.filter(function (v) { return v[0] === x.gravite; })[0] || [])[1];
-      return '<button class="ligne-r patho' + (n || x.note ? ' rempli' : '') + '" data-a="aller" data-h="#/r/' + r.id + '/patho/' + id + '"><div class="t"><b>' + esc(nom) + '</b>' +
-        ((n || g || x.note) ? '<small>' + (n ? '📷 ' + n + ' photo' + (n > 1 ? 's' : '') : '') + (g ? ' · <span class="grav ' + x.gravite + '">' + esc(g) + '</span>' : '') + (x.note ? ' · 📝' : '') + '</small>' : '') + '</div><span class="fl">›</span></button>';
+    var h = haut(r.reference || 'Relevé', r.adresse, '#/') + onglets(r, 'p') + '<main><div class="tuiles-z">';
+    RC.PATHOS.forEach(function (z) { h += tuile('data-a="aller" data-h="#/r/' + r.id + '/patho/z/' + z.id + '"', ICO_Z[z.id], z.nom, nbZone(r, z)); });
+    h += tuile('data-a="aller" data-h="#/r/' + r.id + '/patho/z/autre"', ICO_Z.autre, 'Autres', nbAutres(r)) + '</div>' +
+      '<p class="aide" style="text-align:center;margin:14px 0">📷 Prenez la photo en bas, puis touchez la pathologie : elle se range toute seule.</p>' +
+      boutonCopie(r) + '<button class="gros sec" data-a="envoyer">Envoyer au PC</button>';
+    return h + '</main>' + barrePhoto();
+  }
+  function vueZone(r, zid) {
+    var P = r.pathologies || {}, z = RC.PATHOS.filter(function (x) { return x.id === zid; })[0], h;
+    if (z) {
+      h = haut((ICO_Z[z.id] || '') + ' ' + z.nom, r.reference, '#/r/' + r.id + '/patho') + '<main><div class="tuiles-z">';
+      z.items.forEach(function (it) {
+        var x = P[it[0]] || {}, n = (x.photos || []).length, g = x.gravite ? '<span class="grav ' + x.gravite + '">' + esc((RC.GRAVITES.filter(function (v) { return v[0] === x.gravite; })[0] || [])[1] || '') + '</span>' : '';
+        h += tuile('data-a="aller" data-h="#/r/' + r.id + '/patho/' + it[0] + '"', ICO_P[it[0]] || '•', it[1], n, g);
+      });
+    } else {
+      h = haut('➕ Autres pathologies', r.reference, '#/r/' + r.id + '/patho') + '<main><div class="tuiles-z">';
+      Object.keys(P).filter(function (k) { return !RC.patho(k); }).forEach(function (k) { h += tuile('data-a="aller" data-h="#/r/' + r.id + '/patho/' + k + '"', '📌', P[k].nom || 'Autre', (P[k].photos || []).length); });
+      h += '<button class="tz plus" data-a="patho-autre"><span class="ic">＋</span><span class="nm">Nouvelle pathologie…</span></button>';
     }
-    RC.PATHOS.forEach(function (z) {
-      var n = z.items.reduce(function (a, it) { return a + (((P[it[0]] || {}).photos || []).length); }, 0);
-      h += '<h3 class="zone">' + esc(z.nom) + (n ? ' <span class="badge">' + n + '</span>' : '') + '</h3>' + z.items.map(function (it) { return ligne(it[0], it[1]); }).join('');
-    });
-    var autres = Object.keys(P).filter(function (k) { return !RC.patho(k); });
-    h += '<h3 class="zone">Autres pathologies</h3>' + autres.map(function (k) { return ligne(k, P[k].nom || 'Autre'); }).join('') + '<button class="puce plus" data-a="patho-autre">＋ Autre pathologie…</button>';
-    return h + '<div style="height:14px"></div>' + boutonCopie(r) + '</main><div class="bas"><button class="gros" data-a="envoyer">Envoyer au PC</button></div>';
+    return h + '</div></main>' + barrePhoto();
+  }
+  /* Photo d'abord, rangement ensuite */
+  var TRI = { fichiers: [], i: 0, zone: null, url: '' };
+  function demarrerTri(r, files) {
+    TRI = { fichiers: Array.prototype.slice.call(files), i: 0, zone: null, url: '' };
+    aller('#/r/' + r.id + '/trier');
+  }
+  function vueTri(r) {
+    var f = TRI.fichiers[TRI.i]; if (!f) { setTimeout(function () { aller('#/r/' + r.id + '/patho'); }, 0); return ''; }
+    if (TRI.url) URL.revokeObjectURL(TRI.url); TRI.url = URL.createObjectURL(f);
+    var P = r.pathologies || {}, h = haut('Où ranger cette photo ?', TRI.fichiers.length > 1 ? 'Photo ' + (TRI.i + 1) + ' sur ' + TRI.fichiers.length : r.reference, '#/r/' + r.id + '/patho') +
+      '<main><img class="apercu" src="' + TRI.url + '" alt="">';
+    if (!TRI.zone) {
+      var rec = (r.patho_recents || []).filter(function (k) { return RC.patho(k) || P[k]; }).slice(0, 4);
+      if (rec.length) h += '<h3 class="zone">Dernières utilisées</h3><div class="tuiles-z">' + rec.map(function (k) { var d = RC.patho(k); return tuile('data-a="tri-ranger" data-p="' + k + '"', d ? (ICO_P[k] || '•') : '📌', d ? d.nom : (P[k].nom || 'Autre'), 0); }).join('') + '</div>';
+      h += '<h3 class="zone">Zone</h3><div class="tuiles-z">' + RC.PATHOS.map(function (z) { return tuile('data-a="tri-zone" data-z="' + z.id + '"', ICO_Z[z.id], z.nom, 0); }).join('') +
+        tuile('data-a="tri-zone" data-z="autre"', ICO_Z.autre, 'Autres', 0) + '</div>';
+    } else {
+      var z = RC.PATHOS.filter(function (x) { return x.id === TRI.zone; })[0];
+      h += '<h3 class="zone"><button class="puce" data-a="tri-zone" data-z="">← Zones</button> ' + esc(z ? z.nom : 'Autres') + '</h3><div class="tuiles-z">';
+      if (z) h += z.items.map(function (it) { return tuile('data-a="tri-ranger" data-p="' + it[0] + '"', ICO_P[it[0]] || '•', it[1], 0); }).join('');
+      else h += Object.keys(P).filter(function (k) { return !RC.patho(k); }).map(function (k) { return tuile('data-a="tri-ranger" data-p="' + k + '"', '📌', P[k].nom || 'Autre', 0); }).join('') +
+        '<button class="tz plus" data-a="tri-autre"><span class="ic">＋</span><span class="nm">Nouvelle pathologie…</span></button>';
+      h += '</div>';
+    }
+    return h + '</main><div class="bas"><button class="gros sec" data-a="tri-ignorer">Ignorer cette photo</button></div>';
+  }
+  function trierVers(r, id, nom) {
+    var PX = (r.pathologies = r.pathologies || {}), px = PX[id] = PX[id] || { photos: [] };
+    if (nom) px.nom = nom;
+    r.patho_recents = [id].concat((r.patho_recents || []).filter(function (k) { return k !== id; })).slice(0, 6);
+    ajouterPhoto(r, px, TRI.fichiers[TRI.i], true);
+    var d = RC.patho(id); toast('Rangée dans « ' + (d ? d.nom : px.nom) + ' »', 1500); vibrer();
+    TRI.i++; TRI.zone = null;
+    if (TRI.i >= TRI.fichiers.length) aller('#/r/' + r.id + '/patho'); else rendre();
   }
   function vuePatho(r, id) {
     var d = RC.patho(id), P = r.pathologies || {}, x = P[id] || {}, nom = d ? d.nom : (x.nom || 'Autre');
-    var h = haut(nom, d ? d.zone.nom : 'Autre pathologie', '#/r/' + r.id + '/patho') + '<main><div class="carte">' +
+    var retourZ = '#/r/' + r.id + '/patho/z/' + (d ? d.zone.id : 'autre');
+    var h = haut((d ? (ICO_P[id] || '') + ' ' : '📌 ') + nom, d ? d.zone.nom : 'Autre pathologie', retourZ) + '<main><div class="carte">' +
       '<div class="deux"><label class="gros" style="margin:0">📷 Prendre une photo<input type="file" id="f-patho" accept="image/*" capture="environment" hidden></label>' +
       '<label class="gros sec" style="margin:0">🖼 Photothèque<input type="file" id="f-patho-lib" accept="image/*" multiple hidden></label></div>' +
       '<p class="aide" style="margin:10px 0 0">« Photothèque » : pour ranger ici une photo prise avec l\'appareil photo du téléphone (sauvegardée sur votre NAS).</p>' +
@@ -10508,7 +10577,7 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
       '<div class="carte"><h2>Gravité</h2><div class="choix" style="justify-content:flex-start">' + RC.GRAVITES.map(function (g) { return '<button class="' + (x.gravite === g[0] ? 'on' : '') + '" data-a="patho-grav" data-v="' + g[0] + '">' + esc(g[1]) + '</button>'; }).join('') + '</div>' +
       '<label class="champ" style="margin:12px 0 0"><span>Note</span><textarea data-c="patho-note" placeholder="Localisation, étendue, origine probable…">' + esc(x.note || '') + '</textarea></label></div>' +
       (d ? '' : '<button class="danger" data-a="suppr-patho">Supprimer cette pathologie</button>') + '</main>' +
-      '<div class="bas"><button class="gros" data-a="retour" data-h="#/r/' + r.id + '/patho">Toutes les pathologies</button></div>';
+      '<div class="bas"><button class="gros" data-a="retour" data-h="' + retourZ + '">Terminé</button></div>';
     return h;
   }
   function compteur(g, f, v, data) {
@@ -10591,7 +10660,7 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
   /* ---------- Rendu ---------- */
   function rendre() {
     var x = location.hash.replace(/^#\/?/, '').split('/'), r;
-    etat.ui.rid = x[0] === 'r' ? x[1] : null; etat.ui.pid = x[2] === 'p' ? x[3] : null; etat.ui.patho = x[2] === 'patho' && x[3] ? decodeURIComponent(x[3]) : null;
+    etat.ui.rid = x[0] === 'r' ? x[1] : null; etat.ui.pid = x[2] === 'p' ? x[3] : null; etat.ui.patho = x[2] === 'patho' && x[3] && x[3] !== 'z' ? decodeURIComponent(x[3]) : null;
     if (x[0] === 'nouveau') app.innerHTML = vueNouveau();
     else if (x[0] === 'r' && (r = rel())) {
       if (x[2] === 'postes') app.innerHTML = vuePostes(r);
@@ -10599,6 +10668,8 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
       else if (x[2] === 'general') app.innerHTML = vueGeneral(r);
       else if (x[2] === 'totaux') app.innerHTML = vueTotaux(r);
       else if (x[2] === 'envoi') app.innerHTML = vueEnvoi(r);
+      else if (x[2] === 'patho' && x[3] === 'z') app.innerHTML = vueZone(r, x[4]);
+      else if (x[2] === 'trier') app.innerHTML = vueTri(r);
       else if (x[2] === 'patho' && x[3]) app.innerHTML = vuePatho(r, decodeURIComponent(x[3]));
       else if (x[2] === 'patho') app.innerHTML = vuePathos(r);
       else app.innerHTML = vueReleve(r);
@@ -10659,14 +10730,14 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
   }
 
   /* ---------- Photos (réduites pour rester légères) ---------- */
-  function ajouterPhoto(r, pc, f) {
+  function ajouterPhoto(r, pc, f, sansRendu) {
     var img = new Image();
     img.onload = function () {
       var k = Math.min(1, 1600 / Math.max(img.width, img.height)), cv = document.createElement('canvas'); cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
       cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
       var idPh = uid('ph'); garderOriginal(idPh, f);
       (pc.photos = pc.photos || []).push({ id: idPh, data: cv.toDataURL('image/jpeg', 0.75), prise_le: new Date().toISOString(), nom_origine: f.name || '' });
-      sauver(r, true); rafraichir(); URL.revokeObjectURL(img.src);
+      sauver(r, true); if (!sansRendu) rafraichir(); else if (/\/patho/.test(location.hash) && !/trier/.test(location.hash)) rafraichir(); URL.revokeObjectURL(img.src);
     };
     img.onerror = function () { toast('Photo illisible.'); };
     img.src = URL.createObjectURL(f);
@@ -10773,6 +10844,10 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
     if (a === 'suppr-releve') { if (!confirm('Supprimer définitivement le relevé ' + (r.reference || '') + ' ?' + (r.envoye_le ? '' : '\n\nAttention : il n\'a pas encore été envoyé au PC.'))) return; supprimer(r); aller('#/'); return; }
     if (a === 'envoyer') { aller('#/r/' + r.id + '/envoi'); return; }
     if (a === 'photos-galerie') { photosGalerie(r); return; }
+    if (a === 'tri-zone') { TRI.zone = t.getAttribute('data-z') || null; rendre(); return; }
+    if (a === 'tri-ranger') { trierVers(r, t.getAttribute('data-p')); return; }
+    if (a === 'tri-autre') { var na2 = prompt('Nom de la pathologie'); if (!na2) return; trierVers(r, 'autre_' + uid(''), na2.trim()); return; }
+    if (a === 'tri-ignorer') { TRI.i++; TRI.zone = null; if (TRI.i >= TRI.fichiers.length) aller('#/r/' + r.id + '/patho'); else rendre(); return; }
     if (a === 'patho-autre') { var nn = prompt('Nom de la pathologie'); if (!nn) return; var idA = 'autre_' + uid(''); (r.pathologies = r.pathologies || {})[idA] = { nom: nn.trim(), photos: [] }; sauver(r, true); aller('#/r/' + r.id + '/patho/' + idA); return; }
     if (etat.ui.patho) {
       var PX = (r.pathologies = r.pathologies || {}), px = PX[etat.ui.patho] = PX[etat.ui.patho] || { photos: [] };
@@ -10786,8 +10861,10 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
   document.addEventListener('change', function (e) {
     var t = e.target, r = rel(), pc = r && piece(r);
     if (t.id === 'f-dossier' && t.files[0]) { var fr = new FileReader(); fr.onload = function () { try { importerDossier(JSON.parse(fr.result)); } catch (er) { toast('Fichier illisible : choisissez le fichier « B2E-Dossier_… » créé par B2E Chiffrage.'); } }; fr.readAsText(t.files[0]); t.value = ''; return; }
+    if ((t.id === 'f-tri' || t.id === 'f-tri-lib') && t.files[0] && r) { demarrerTri(r, t.files); t.value = ''; return; }
     if ((t.id === 'f-patho' || t.id === 'f-patho-lib') && t.files[0] && r && etat.ui.patho) {
       var PX = (r.pathologies = r.pathologies || {}), px = PX[etat.ui.patho] = PX[etat.ui.patho] || { photos: [] };
+      r.patho_recents = [etat.ui.patho].concat((r.patho_recents || []).filter(function (k) { return k !== etat.ui.patho; })).slice(0, 6);
       Array.prototype.forEach.call(t.files, function (f) { ajouterPhoto(r, px, f); }); t.value = ''; return;
     }
     if (t.id === 'f-photo' && t.files[0] && pc) { Array.prototype.forEach.call(t.files, function (f) { ajouterPhoto(r, pc, f); }); t.value = ''; return; }
