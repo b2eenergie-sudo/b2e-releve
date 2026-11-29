@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="96" fill="#0b2545"/>
+  <path d="M256 92 L420 222 L388 222 L388 400 L124 400 L124 222 L92 222 Z" fill="#1d4e89"/>
+  <path d="M256 92 L420 222 L388 222 L256 118 L124 222 L92 222 Z" fill="#2e9e5b"/>
+  <text x="256" y="352" font-family="Arial, Helvetica, sans-serif" font-size="136" font-weight="700" text-anchor="middle" fill="#ffffff">B2E</text>
+  <rect x="164" y="372" width="184" height="12" rx="6" fill="#2e9e5b"/>
+</svg>
