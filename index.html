@@ -145,6 +145,24 @@ details.dpe-sec .puces { padding: 0 14px 12px; }
 .barre-d .n { width: 42%; } .barre-d .g { flex: 1; height: 10px; background: var(--gris2); border-radius: 5px; overflow: hidden; } .barre-d .g i { display: block; height: 100%; background: var(--orange); }
 .barre-d .v { width: 42px; text-align: right; font-weight: 700; }
 .dpe-sys { border-top: 1px solid var(--gris2); padding: 10px 14px; font-size: 14px; line-height: 1.4; } .dpe-sys small { color: var(--texte2); } .dpe-sys .em { color: var(--texte2); margin-left: 10px; }
+/* commentaires et plans */
+.com { margin: 6px 0 0; padding: 7px 10px; background: #fff8e6; border-radius: 8px; font-size: 13.5px; line-height: 1.35; color: #5a4300; }
+.dpe-sys .com { margin: 8px 0 0; }
+button.surplan { display: block; width: 100%; text-align: left; margin: 6px 0 0; padding: 8px 10px; border: 1px solid #c9dcf2; background: #eef5fd; border-radius: 8px; font-size: 13.5px; color: #1d4e89; line-height: 1.35; }
+button.surplan .voir { float: right; font-weight: 700; } .surplan.vide { margin: 6px 0 0; font-size: 12.5px; color: var(--texte2); }
+.plan { padding: 0 10px 10px; } .plan h4 { margin: 8px 4px 6px; font-size: 14px; color: var(--bleu3); }
+.plan-svg { width: 100%; height: auto; background: #fbfcfe; border: 1px solid var(--gris2); border-radius: 10px; touch-action: pinch-zoom; }
+.plan-svg line { stroke-linecap: square; }
+.plan-svg .mu { stroke: #8f99a5; } .plan-svg .cl { stroke: #c6ccd4; }
+.plan-svg .fa { stroke: transparent; } .plan-svg .fa.hl { stroke: #f08a00; }
+.plan-svg .fe { stroke: #3a8dde; } .plan-svg .po { stroke: #a37b45; }
+.plan-svg .pc { font-weight: 700; font-family: system-ui, sans-serif; fill: #0b2545; text-anchor: middle; }
+.plan-svg .fl { font-weight: 600; font-family: system-ui, sans-serif; fill: #3a8dde; text-anchor: middle; }
+.plan-svg .or { font-weight: 700; font-family: system-ui, sans-serif; fill: #b0b8c2; text-anchor: middle; }
+.plan-svg .bo circle { fill: #fff; stroke: #0b2545; stroke-width: 1.5; } .plan-svg .bo line { stroke: #d7221f; stroke-width: 4; } .plan-svg .bo text { font-weight: 800; font-family: system-ui; fill: #d7221f; text-anchor: middle; }
+.plan img, details.orig img { width: 100%; border-radius: 8px; border: 1px solid var(--gris2); }
+details.orig summary { font-size: 13px; color: var(--bleu3); padding: 6px 4px; cursor: pointer; }
+.plan-info { margin: 0 14px 8px; padding: 8px 10px; background: var(--bleu-clair); border-radius: 8px; font-size: 13.5px; line-height: 1.35; }
 
 </style>
 </head>
@@ -10525,6 +10543,122 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
     });
   }
 
+  /* ---------- Zip Liciel : commentaires de chaque élément et plans ---------- */
+  function cle(n) { return String(n || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\(p\d+\)/g, '').replace(/[^a-z0-9]+/g, ' ').trim(); }
+  function colL(it, c) { var m = new RegExp('<LiColonne_' + c + '>([\\s\\S]*?)</LiColonne_' + c + '>').exec(it || ''); return m ? m[1].replace(/&apos;/g, '\'').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim() : ''; }
+  function enrichir(E, noms, R) {
+    function trouve(re) { return noms.filter(function (n) { return re.test(n); })[0]; }
+    var fc = trouve(/(^|\/)Table_Z_DPE_2020_Composants\.xml$/i), fp = trouve(/(^|\/)Table_General_Plan\.xml$/i);
+    return Promise.all([fc ? texte(E, fc) : null, fp ? texte(E, fp) : null]).then(function (t) {
+      // Commentaires saisis dans Liciel pour chaque paroi / équipement
+      var com = {}, sys = { chauffage: [], ecs: [], ventilation: [] };
+      ((t[0] || '').match(/<LiItem_[\s\S]*?<\/LiItem_[^>]*>/g) || []).forEach(function (it) {
+        var c = colL(it, 'Descriptions_Commentaires').replace(/\s*\r?\n\s*/g, ' · ').replace(/\s{2,}/g, ' ').trim(), el = colL(it, 'Elements'), nom = colL(it, 'Elements_nom_Manuel') || colL(it, 'Elements_nom');
+        if (!c) return;
+        com[cle(nom)] = c;
+        if (/^Chauffage/i.test(el)) sys.chauffage.push({ nom: nom.replace(/\s+/g, ' '), c: c }); else if (/^ECS/i.test(el)) sys.ecs.push({ nom: 'Eau chaude', c: c }); else if (/^Ventilation/i.test(el)) sys.ventilation.push({ nom: 'Ventilation', c: c });
+      });
+      ['murs', 'plafonds', 'planchers', 'baies', 'portes'].forEach(function (k) { R[k].forEach(function (x) { var c = com[cle(x.nom)]; if (c) x.commentaire = c; }); });
+      R.commentairesSys = sys;
+      // Plans : image de chaque niveau + dessin vectoriel (murs, pièces, fenêtres, boussole)
+      var plans = ((t[1] || '').match(/<LiItem_[\s\S]*?<\/LiItem_[^>]*>/g) || []).map(function (it) { return { nom: colL(it, 'Plan'), chemin: colL(it, 'Repertoire_plan').replace(/\\/g, '/') }; }).filter(function (x) { return x.chemin; });
+      if (!plans.length) noms.filter(function (n) { return /\/plan\/[^/]+\.jpg$/i.test(n) && !/_Loi\.jpg$/i.test(n); }).forEach(function (n) { plans.push({ nom: n.split('/').pop().replace(/_\d{4}_\d\d_\d\d.*$/, '').replace(/_/g, ' '), chemin: n }); });
+      return Promise.all(plans.map(function (pl) {
+        var img = noms.filter(function (n) { return n.toLowerCase().slice(-pl.chemin.length) === pl.chemin.toLowerCase(); })[0], vec = img && img.replace(/\.jpg$/i, '.vecXml');
+        return Promise.all([img && E[img] ? (E[img].meth === 0 ? Promise.resolve(E[img].data) : inflate(E[img].data)) : null, vec && E[vec] ? texte(E, vec) : null]).then(function (r) {
+          var o = { nom: pl.nom }; if (r[0]) { var bin = ''; for (var i = 0; i < r[0].length; i += 32768) bin += String.fromCharCode.apply(null, r[0].subarray(i, i + 32768)); o.img = 'data:image/jpeg;base64,' + btoa(bin); }
+          if (r[1]) o.vec = lireVec(r[1]); return o;
+        });
+      })).then(function (P) { R.plans = P.filter(function (x) { return x.img || x.vec; }); recoller(R); return R; });
+    });
+  }
+  /** Dessin vectoriel Liciel (.vecXml) : segments de murs, fenêtres, portes, textes et boussole */
+  function lireVec(s) {
+    var V = { murs: [], cloisons: [], fenetres: [], portes: [], textes: [], nord: null };
+    (s.match(/<Composant>[\s\S]*?<\/Composant>/g) || []).forEach(function (c) {
+      var t = (/<DessinType>([^<]*)/.exec(c) || [])[1], tx = ((/<Texte>([^<]*)/.exec(c) || [])[1] || '').trim(), vis = !/<Visible>False/.test(c);
+      var pts = ((/<Liste_de_points>([^<]*)/.exec(c) || [])[1] || '').split('|').filter(Boolean).map(function (p) { var q = p.split(';'); return [Number(q[0]), Number(q[1])]; });
+      if (!vis || !pts.length) return;
+      if (t === 'Mur') V.murs.push(pts); else if (t === 'MurExt') V.cloisons.push(pts);
+      else if (t === 'Fenetre') V.fenetres.push(pts); else if (/^Porte/.test(t)) V.portes.push(pts);
+      else if (t === 'Texte' && tx) V.textes.push({ t: tx.replace(/&apos;/g, '\''), x: pts[0][0], y: pts[0][1] });
+      else if (t === 'Boussole' && pts.length > 1) V.nord = [pts[1][0] - pts[0][0], pts[1][1] - pts[0][1]];
+    });
+    return V;
+  }
+  /* Recollement : orientation de chaque façade dessinée (boussole) et pièce qui la borde → murs du DPE de même orientation */
+  var NON_CH = /appentis|garage|cellier|cave|veranda|buanderie|grenier|atelier|remise|local|chaufferie|sous sol/;
+  var SYN_P = { 'sam': /salle (a )?manger|sejour|salon/, 'salle a manger': /salle (a )?manger|sejour/, 'salon': /salon|sejour/, 'sejour': /sejour|salon/, 'sdb': /salle de bain|sdb|salle d eau/, 'salle de bain': /salle de bain|sdb/,
+    'sde': /salle d eau|sdb|salle de bain/, 'wc': /\bwc\b|toilette/, 'cuisine': /cuisine/, 'ch': /chambre/, 'ch 1': /chambre 1/, 'ch1': /chambre 1/, 'ch 2': /chambre 2/, 'ch2': /chambre 2/, 'ch 3': /chambre 3/, 'chambre': /chambre/,
+    'deg': /degagement|couloir/, 'degagement': /degagement|couloir/, 'couloir': /couloir|degagement/, 'hall': /hall|entree/, 'entree': /entree|hall/, 'palier': /palier/, 'bureau': /bureau/, 'cellier': /cellier/,
+    'buanderie': /buanderie/, 'garage': /garage/, 'appentis': /appentis/, 'veranda': /veranda/, 'cave': /cave/ };
+  var CAP = { nord: 0, est: 90, sud: 180, ouest: 270 }, SECT = ['Nord', 'Nord-Est', 'Est', 'Sud-Est', 'Sud', 'Sud-Ouest', 'Ouest', 'Nord-Ouest'];
+  function estPiece(t) { return t.length > 2 && !/^(terrasse|jardin|cour|balcon|rue|trottoir|parking)$/i.test(t.trim()) && !/^[A-H]$|^[PFM]\d+|^-{2,}|^M\d{3}\b|^\d/.test(t) && !/-{3,}/.test(t); }
+  function coupe(a, b, c, d) { var r = [b[0] - a[0], b[1] - a[1]], q = [d[0] - c[0], d[1] - c[1]], den = r[0] * q[1] - r[1] * q[0]; if (Math.abs(den) < 1e-9) return false; var u = ((c[0] - a[0]) * q[1] - (c[1] - a[1]) * q[0]) / den, v = ((c[0] - a[0]) * r[1] - (c[1] - a[1]) * r[0]) / den; return u > 0 && u <= 1 && v >= 0 && v <= 1; }
+  function recoller(R) {
+    var nordG = null; (R.plans || []).forEach(function (p) { if (p.vec && p.vec.nord && !nordG) nordG = p.vec.nord; });
+    (R.plans || []).forEach(function (p, ip) {
+      var V = p.vec; if (!V) return; var N = V.nord || nordG; p.facades = []; p.sansBoussole = !N;
+      var obst = []; V.murs.concat(V.cloisons).forEach(function (pts) { for (var i = 0; i < pts.length - 1; i++) obst.push([pts[i], pts[i + 1]]); });
+      var pieces = V.textes.filter(function (t) { return estPiece(t.t); });
+      V.murs.forEach(function (pts, im) {
+        for (var i = 0; i < pts.length - 1; i++) {
+          var a = pts[i], b = pts[i + 1], dx = b[0] - a[0], dy = b[1] - a[1], L = Math.hypot(dx, dy); if (L < 25) continue;
+          var n = [dy / L, -dx / L], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], cote = null;
+          [1, -1].forEach(function (sg) {
+            var o = [m[0] + n[0] * sg * 6, m[1] + n[1] * sg * 6], fin = [o[0] + n[0] * sg * 5000, o[1] + n[1] * sg * 5000];
+            if (!obst.some(function (s2) { return !(s2[0] === a && s2[1] === b) && coupe(o, fin, s2[0], s2[1]); })) cote = cote === null ? sg : 0;
+          });
+          if (cote === 0) continue;                                    // trait isolé, libre des deux côtés
+          if (cote === null) {                                         // mur intérieur : utile s'il sépare une pièce d'un local non chauffé
+            var cotes = [1, -1].map(function (sg) { var bp = null; pieces.forEach(function (t) { var v = [t.x - m[0], t.y - m[1]], prof = (v[0] * n[0] + v[1] * n[1]) * sg, le = (v[0] * dx + v[1] * dy) / L; if (prof <= 0 || Math.abs(le) > L / 2 + 60) return; var dd = prof + Math.abs(le) * 0.3; if (!bp || dd < bp.d) bp = { d: dd, t: t.t }; }); return bp ? bp.t : ''; });
+            if (cotes[0] && cotes[1] && cotes[0] !== cotes[1]) [0, 1].forEach(function (q) {   // chaque côté peut être le local non chauffé
+              var sgL = q === 0 ? 1 : -1, outL = [n[0] * sgL, n[1] * sgL], fl = { plan: ip, mur: im, seg: i, a: a, b: b, longueur: L, local: cotes[q], piece: cotes[1 - q], fenetres: [] };
+              if (N) { var nnL = Math.hypot(N[0], N[1]), cxl = (N[0] * outL[1] - N[1] * outL[0]) / nnL, dtl = (N[0] * outL[0] + N[1] * outL[1]) / nnL; fl.cap = (Math.atan2(cxl, dtl) * 180 / Math.PI + 360) % 360; fl.dir = SECT[Math.round(fl.cap / 45) % 8]; }
+              p.facades.push(fl);
+            });
+            continue;
+          }
+          var out = [n[0] * cote, n[1] * cote], f = { plan: ip, mur: im, seg: i, a: a, b: b, longueur: L };
+          if (N) { var nn = Math.hypot(N[0], N[1]), cx = (N[0] * out[1] - N[1] * out[0]) / nn, dt = (N[0] * out[0] + N[1] * out[1]) / nn; f.cap = (Math.atan2(cx, dt) * 180 / Math.PI + 360) % 360; f.dir = SECT[Math.round(f.cap / 45) % 8]; }
+          var best = null; pieces.forEach(function (t) {
+            var v = [t.x - m[0], t.y - m[1]], prof = -(v[0] * out[0] + v[1] * out[1]), le = (v[0] * dx + v[1] * dy) / L;
+            if (prof <= 0 || Math.abs(le) > L / 2 + 60) return; var dist = prof + Math.abs(le) * 0.3; if (!best || dist < best.d) best = { d: dist, t: t.t };
+          });
+          f.piece = best ? best.t : '';
+          f.fenetres = V.textes.filter(function (t) { if (!/^F\d+$/.test(t.t)) return false; var v = [t.x - m[0], t.y - m[1]], le = (v[0] * dx + v[1] * dy) / L, pr = v[0] * out[0] + v[1] * out[1]; return Math.abs(le) < L / 2 + 10 && pr > -20 && pr < 60; }).map(function (t) { return t.t; });
+          p.facades.push(f);
+        }
+      });
+    });
+    // murs du DPE ↔ façades de même orientation
+    R.murs.forEach(function (x, i) {
+      var mots = cle(x.nom + ' ' + (x.orientation || '')).split(' ').filter(function (w) { return CAP[w] !== undefined; });
+      mots = mots.filter(function (w, k) { return mots.indexOf(w) === k; });
+      if (!mots.length) return;
+      var cap = mots.length === 1 ? CAP[mots[0]] : (mots.indexOf('nord') >= 0 && mots.indexOf('ouest') >= 0 ? 315 : (CAP[mots[0]] + CAP[mots[1]]) / 2);
+      var tous = [];
+      var versLocal = (x.b !== null && x.b !== undefined && x.b > 0 && x.b < 1) || /local non chauff|garage|cellier|cave|appentis|veranda|v[ée]randa|espace tampon/i.test(x.description || '');
+      var cc = cle(x.commentaire), surX = / sur ([a-z0-9 ]+)/.exec(' ' + cc), surRe = null;
+      if (surX) Object.keys(SYN_P).forEach(function (k2) { if (!surRe && new RegExp('^' + k2 + '\\b').test(surX[1])) surRe = SYN_P[k2]; });
+      (R.plans || []).forEach(function (p, ip) { (p.facades || []).forEach(function (f, k) {
+        if (f.cap === undefined || !!f.local !== versLocal) return;
+        if (f.local && !(NON_CH.test(cle(f.local)) || (surRe && surRe.test(cle(f.local))))) return;
+        var d = Math.abs(((f.cap - cap + 540) % 360) - 180); if (d <= (f.local ? 50 : 30)) tous.push({ plan: ip, k: k, piece: f.piece, fen: f.fenetres, local: f.local });
+      }); });
+      // Le commentaire Liciel précise souvent le niveau (rdc, étage) et les pièces (sam, sdb, ch 1…) : on s'en sert pour affiner
+      var c = ' ' + cle(x.commentaire) + ' ', niv = [];
+      if (/ (rdc|rez) /.test(c)) niv.push(/rez|rdc/); if (/ (etage|1er|ch \d|chambre) /.test(c)) niv.push(/etage|1er|niveau 1/);
+      var parNiv = niv.length ? tous.filter(function (m) { var n = cle(R.plans[m.plan].nom); return niv.some(function (re) { return re.test(n); }); }) : tous;
+      if (!parNiv.length) parNiv = tous;
+      var mots = [];
+      Object.keys(SYN_P).forEach(function (k) { if (new RegExp(' ' + k + ' ').test(c)) mots.push(SYN_P[k]); });
+      var parPiece = mots.length ? parNiv.filter(function (m) { var pc = cle(m.piece); return mots.some(function (re) { return re.test(pc); }); }) : [];
+      x.surPlan = parPiece.length ? parPiece : parNiv; x.affine = !!parPiece.length || (niv.length > 0 && parNiv !== tous);
+      x.idx = i;
+    });
+  }
+
   /* ---------- Ouverture d'un fichier ---------- */
   function ouvrir(f) {
     L.nomFichier = f.name; L.erreur = ''; L.res = null;
@@ -10535,8 +10669,8 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
         var xs = noms.filter(function (n) { return /\.xml$/i.test(n) && !/\/XML\/Table_|LICIEL_Dossiers|Resume|Terrain|prelevements/i.test(n); });
         xs.sort(function (a, b) { return (/Dossier_ADEME\.signed\.xml$/i.test(b) ? 1 : 0) - (/Dossier_ADEME\.signed\.xml$/i.test(a) ? 1 : 0); });
         return (function essai(i) {
-          if (i >= xs.length) return lireLiciel(E, noms);
-          return texte(E, xs[i]).then(function (t) { if (t && /<(dpe|audit)[\s>]/.test(t) && /<(enveloppe|logement)[\s>]/.test(t)) { var r = lireXmlAdeme(t); r.source += ' – dans le zip Liciel'; if (!r.numero) { var m = /Dossiers_\d+\/([^/]+)\//.exec(xs[i]); r.numero = m ? m[1] + ' (non encore enregistré à l\'ADEME)' : ''; } return r; } return essai(i + 1); });
+          if (i >= xs.length) return lireLiciel(E, noms).then(function (r) { return enrichir(E, noms, r); });
+          return texte(E, xs[i]).then(function (t) { if (t && /<(dpe|audit)[\s>]/.test(t) && /<(enveloppe|logement)[\s>]/.test(t)) { var r = lireXmlAdeme(t); r.source += ' – dans le zip Liciel'; if (!r.numero) { var m = /Dossiers_\d+\/([^/]+)\//.exec(xs[i]); r.numero = m ? m[1] + ' (non encore enregistré à l\'ADEME)' : ''; } return enrichir(E, noms, r); } return essai(i + 1); });
         })(0);
       }
       var t = decoder(u8);
@@ -10581,11 +10715,66 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
         (x.u !== null && x.u !== undefined ? '<span class="pu">' + (opts && opts.baie ? 'Uw' : 'U') + ' ' + fr(x.u, 2) + '</span>' : '') +
         (x.ujn ? '<span class="pu">Ujn ' + fr(x.ujn, 2) + '</span>' : '') + (x.sw ? '<span class="pu">Sw ' + fr(x.sw, 2) + '</span>' : '') +
         (x.ub !== null && x.ub !== undefined && !(opts && opts.baie) ? '<span class="pu">U.b ' + fr(x.ub, 2) + '</span>' : '') + '</div>' +
+        (x.commentaire ? '<div class="com">💬 ' + esc(x.commentaire) + '</div>' : '') +
+        (x.surPlan ? lignePlan(x) : '') +
         '<p>' + esc(x.description) + '</p></div>';
     });
     return h + '</details>';
   }
+  function lignePlan(x) {
+    var R = L.affiche; if (!R || !R.plans || !R.plans.length) return '';
+    if (!x.surPlan.length) return '<div class="surplan vide">📍 Aucune façade de cette orientation trouvée sur le plan</div>';
+    var parPlan = {};
+    x.surPlan.forEach(function (m) { var n = R.plans[m.plan].nom, o = parPlan[n] = parPlan[n] || { p: [], f: [] }; var lib = m.piece + (m.local ? ' ↔ ' + m.local : ''); if (m.piece && o.p.indexOf(lib) < 0) o.p.push(lib); m.fen.forEach(function (f) { if (o.f.indexOf(f) < 0) o.f.push(f); }); });
+    return '<button class="surplan" data-a="plan-voir" data-i="' + x.idx + '">📍 <b>Sur le plan</b>' + (x.affine ? '' : ' <small>(orientation seule)</small>') + ' : ' + Object.keys(parPlan).map(function (n) { var o = parPlan[n]; return esc(n) + (o.p.length ? ' – ' + esc(o.p.join(', ')) : '') + (o.f.length ? ' <small>(' + esc(o.f.join(', ')) + ')</small>' : ''); }).join(' · ') + ' <span class="voir">Voir ›</span></button>';
+  }
+  /* Plans : redessinés proprement depuis le dessin Liciel, façades surlignables */
+  function svgPlan(p, ip, nordG) {
+    var V = p.vec, pts = [];
+    V.murs.concat(V.cloisons, V.fenetres).forEach(function (l) { l.forEach(function (q) { pts.push(q); }); });
+    V.textes.forEach(function (t) { if (estPiece(t.t) || /^F\d+$/.test(t.t)) pts.push([t.x, t.y]); });
+    if (!pts.length) return '';
+    var x0 = Math.min.apply(null, pts.map(function (q) { return q[0]; })) - 45, y0 = Math.min.apply(null, pts.map(function (q) { return q[1]; })) - 45;
+    var x1 = Math.max.apply(null, pts.map(function (q) { return q[0]; })) + 45, y1 = Math.max.apply(null, pts.map(function (q) { return q[1]; })) + 45;
+    function ln(l, cls) { var o = ''; for (var i = 0; i < l.length - 1; i++) o += '<line class="' + cls + '" x1="' + l[i][0] + '" y1="' + l[i][1] + '" x2="' + l[i + 1][0] + '" y2="' + l[i + 1][1] + '"/>'; return o; }
+    var k = Math.max(1, (x1 - x0) / 340);
+    var h = '<svg class="plan-svg" viewBox="' + [x0, y0, x1 - x0, y1 - y0].join(' ') + '" data-plan="' + ip + '" style="--k:' + k.toFixed(2) + '">' +
+      '<style>.plan-svg[data-plan="' + ip + '"] .pc{font-size:' + (10 * k).toFixed(1) + 'px}.plan-svg[data-plan="' + ip + '"] .fl,.plan-svg[data-plan="' + ip + '"] .or{font-size:' + (7.5 * k).toFixed(1) + 'px}' +
+      '.plan-svg[data-plan="' + ip + '"] .mu{stroke-width:' + (2.2 * k).toFixed(1) + '}.plan-svg[data-plan="' + ip + '"] .fe{stroke-width:' + (2.4 * k).toFixed(1) + '}.plan-svg[data-plan="' + ip + '"] .fa{stroke-width:' + (4 * k).toFixed(1) + '}' +
+      '.plan-svg[data-plan="' + ip + '"] .cl{stroke-width:' + (1 * k).toFixed(1) + '}.plan-svg[data-plan="' + ip + '"] .po{stroke-width:' + (1.2 * k).toFixed(1) + '}</style>';
+    V.cloisons.forEach(function (l) { h += ln(l, 'cl'); }); V.murs.forEach(function (l) { h += ln(l, 'mu'); });
+    (p.facades || []).forEach(function (f, k) {
+      h += '<line class="fa" data-k="' + k + '" x1="' + f.a[0] + '" y1="' + f.a[1] + '" x2="' + f.b[0] + '" y2="' + f.b[1] + '"/>';
+      if (f.dir) { var m = [(f.a[0] + f.b[0]) / 2, (f.a[1] + f.b[1]) / 2], dx = f.b[0] - f.a[0], dy = f.b[1] - f.a[1], Lg = Math.hypot(dx, dy), n = [dy / Lg, -dx / Lg];
+        if (f.local) return;
+        var ox = m[0] + n[0] * 9 * k, oy = m[1] + n[1] * 9 * k, ix = m[0] - n[0] * 9 * k, iy = m[1] - n[1] * 9 * k;
+        var cx = Math.abs(ox - (x0 + x1) / 2) + Math.abs(oy - (y0 + y1) / 2) > Math.abs(ix - (x0 + x1) / 2) + Math.abs(iy - (y0 + y1) / 2) ? [ox, oy] : [ix, iy];
+        h += '<text class="or" x="' + cx[0].toFixed(0) + '" y="' + (cx[1] + 4).toFixed(0) + '">' + f.dir.replace('Nord', 'N').replace('Sud', 'S').replace('Est', 'E').replace('Ouest', 'O').replace('-', '') + '</text>'; }
+    });
+    V.fenetres.forEach(function (l) { h += ln(l, 'fe'); }); V.portes.forEach(function (l) { h += ln(l, 'po'); });
+    V.textes.forEach(function (t) {
+      if (estPiece(t.t)) h += '<text class="pc" x="' + t.x + '" y="' + t.y + '">' + esc(t.t) + '</text>';
+      else if (/^F\d+$/.test(t.t)) h += '<text class="fl" x="' + t.x + '" y="' + t.y + '">' + esc(t.t) + '</text>';
+    });
+    var N = V.nord || nordG;
+    if (N) { var nn = Math.hypot(N[0], N[1]), ux = N[0] / nn, uy = N[1] / nn, rr = 9 * k, cx2 = x1 - rr * 1.6, cy2 = y0 + rr * 1.6;
+      h += '<g class="bo"><circle cx="' + cx2 + '" cy="' + cy2 + '" r="' + rr + '" style="stroke-width:' + (0.8 * k) + '"/><line x1="' + (cx2 - ux * rr * 0.7) + '" y1="' + (cy2 - uy * rr * 0.7) + '" x2="' + (cx2 + ux * rr * 0.7) + '" y2="' + (cy2 + uy * rr * 0.7) + '" style="stroke-width:' + (1.6 * k) + '"/><text x="' + (cx2 + ux * rr * 1.45) + '" y="' + (cy2 + uy * rr * 1.45 + 3 * k) + '" style="font-size:' + (8 * k) + 'px">N</text></g>'; }
+    return h + '</svg>';
+  }
+  function cartePlans(R) {
+    if (!R.plans || !R.plans.length) return '';
+    var nordG = null; R.plans.forEach(function (p) { if (p.vec && p.vec.nord && !nordG) nordG = p.vec.nord; });
+    var h = '<details class="dpe-sec" open id="dpe-plans"><summary><span>🗺 Plans</span><small>' + R.plans.length + ' niveau' + (R.plans.length > 1 ? 'x' : '') + '</small></summary>' +
+      '<div class="plan-info" id="plan-info">Touchez « 📍 Sur le plan » sous un mur pour surligner ses façades.</div>';
+    R.plans.forEach(function (p, ip) {
+      h += '<div class="plan"><h4>' + esc(p.nom) + '</h4>' + (p.vec ? svgPlan(p, ip, nordG) : '<img src="' + p.img + '" alt="">') +
+        (p.vec && p.img ? '<details class="orig"><summary>Image d\'origine de Liciel</summary><img src="' + p.img + '" alt=""></details>' : '') + '</div>';
+    });
+    if (!nordG) h += '<p class="aide" style="margin:8px 14px">Pas de boussole sur le plan : orientation des façades impossible.</p>';
+    return h + '<p class="aide" style="margin:6px 14px 12px">Orientations et pièces calculées depuis le dessin de Liciel (boussole) : correspondances suggérées, à vérifier.</p></details>';
+  }
   function vueResultat(r) {
+    L.affiche = r;
     var h = '<div class="carte"><div class="dpe-tete">' + (r.classe ? etiquette(r.classe, r.ep_m2, 'kWh/m²/an', 'Énergie') : '') + (r.ges_classe ? etiquette(r.ges_classe, r.ges_m2, 'kg CO₂/m²/an', 'Climat') : '') + '</div>' +
       '<table class="dpe-id">' + [['Référence', r.numero], ['Date', r.date ? new Date(r.date).toLocaleDateString('fr-FR') : ''], ['Adresse', [r.adresse, r.cp, r.commune].filter(Boolean).join(' ')], ['Construction', r.annee],
         ['Surface habitable', r.surface ? fr(r.surface, 2) + ' m²' : ''], ['Niveaux', r.niveaux], ['Hauteur sous plafond', r.hsp ? fr(r.hsp, 2) + ' m' : ''], ['Logiciel', r.logiciel], ['Source', r.source]]
@@ -10608,11 +10797,15 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
       h += '<details class="dpe-sec"><summary><span>⚡ Consommations (énergie primaire)</span></summary><table class="dpe-id">' + [['chauffage', 'Chauffage'], ['ecs', 'Eau chaude'], ['refroidissement', 'Refroidissement'], ['eclairage', 'Éclairage'], ['auxiliaires', 'Auxiliaires']]
         .filter(function (x) { return r.conso[x[0]]; }).map(function (x) { return '<tr><td>' + x[1] + '</td><td>' + fr(r.conso[x[0]], 0) + ' kWh · ' + fr(r.conso[x[0]] / r.surface, 0) + ' kWh/m²</td></tr>'; }).join('') + '</table></details>';
     }
+    h += cartePlans(r);
     h += carteParois('Murs', '🧱', r.murs) + carteParois('Plafonds / toiture', '🏠', r.plafonds) + carteParois('Planchers bas', '🟫', r.planchers) + carteParois('Fenêtres et portes-fenêtres', '🪟', r.baies, { baie: true }) + carteParois('Portes', '🚪', r.portes);
     if (r.ponts.length) h += '<details class="dpe-sec"><summary><span>🔗 Ponts thermiques</span><small>' + r.ponts.length + '</small></summary>' + r.ponts.map(function (p) { return '<div class="dpe-sys">' + esc(p.description) + (p.l ? ' <small>· ' + fr(p.l, 1) + ' m' + (p.k !== null && p.k !== undefined ? ' · k ' + fr(p.k, 2) : '') + '</small>' : '') + '</div>'; }).join('') + '</details>';
-    function sys(titre, ico, L2, f) { return L2.length ? '<details class="dpe-sec" open><summary><span>' + ico + ' ' + titre + '</span></summary>' + L2.map(f).join('') + '</details>' : ''; }
-    h += sys('Chauffage', '🔥', r.chauffage, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + (c.surface ? ' <small>· ' + fr(c.surface, 1) + ' m² chauffés</small>' : '') + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + c.emetteurs.map(function (g) { return '<div class="em">↳ ' + esc(g) + '</div>'; }).join('') + '</div>'; });
-    h += sys('Eau chaude sanitaire', '🚿', r.ecs, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + '</div>'; });
+    function sys(titre, ico, L2, f, marque) { return L2.length ? '<details class="dpe-sec" open><summary><span>' + ico + ' ' + titre + '</span></summary>' + L2.map(f).join('') + (marque ? '<div class="dpe-sys">' + marque + '</div>' : '') + '</details>' : ''; }
+    h += sys('Chauffage', '🔥', r.chauffage, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + (c.surface ? ' <small>· ' + fr(c.surface, 1) + ' m² chauffés</small>' : '') + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + c.emetteurs.map(function (g) { return '<div class="em">↳ ' + esc(g) + '</div>'; }).join('') + '</div>'; }, '<\!--com-ch-->');
+    h += sys('Eau chaude sanitaire', '🚿', r.ecs, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + '</div>'; }, '<\!--com-ecs-->');
+    var cs = r.commentairesSys || {};
+    if ((cs.chauffage || []).length) h = h.replace('<\!--com-ch-->', cs.chauffage.map(function (c) { return '<div class="com">💬 ' + esc(c.nom) + ' : ' + esc(c.c) + '</div>'; }).join(''));
+    if ((cs.ecs || []).length) h = h.replace('<\!--com-ecs-->', cs.ecs.map(function (c) { return '<div class="com">💬 ' + esc(c.c) + '</div>'; }).join(''));
     h += sys('Ventilation', '🌀', r.ventilation, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
     h += sys('Climatisation', '❄️', r.clim, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
     h += sys('Production d\'électricité renouvelable', '☀️', r.enr, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
@@ -10630,6 +10823,15 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
     } else h += '<label class="gros sec" style="margin-bottom:12px">📂 Ouvrir un autre fichier<input type="file" id="f-dpe" accept="' + ACCEPT + '" hidden></label>' + vueResultat(L.res);
     return h + '</main>';
   }
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('[data-a="plan-voir"]'); if (!b || !L.affiche) return;
+    var x = L.affiche.murs.filter(function (m) { return String(m.idx) === b.getAttribute('data-i'); })[0]; if (!x) return;
+    document.querySelectorAll('.plan-svg .fa.hl').forEach(function (l) { l.classList.remove('hl'); });
+    var premier = null;
+    (x.surPlan || []).forEach(function (m) { var l = document.querySelector('.plan-svg[data-plan="' + m.plan + '"] .fa[data-k="' + m.k + '"]'); if (l) { l.classList.add('hl'); premier = premier || l; } });
+    var info = document.getElementById('plan-info'); if (info) info.innerHTML = '<b>' + esc(x.nom) + '</b> : façades possibles en orange' + (x.commentaire ? '<br>💬 ' + esc(x.commentaire) : '');
+    var sec = document.getElementById('dpe-plans'); if (sec) { sec.open = true; (premier ? premier.closest('.plan') : sec).scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  });
   document.addEventListener('change', function (e) {
     var t = e.target; if (t.id !== 'f-dpe' || !t.files[0]) return;
     var f = t.files[0]; t.value = '';
@@ -10647,7 +10849,7 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
    Tout reste dans le téléphone (aucun serveur). */
 (function (root) {
   'use strict';
-  var VERSION = '1.3.1';
+  var VERSION = '1.4.0';
   var RC = root.B2E_RELEVE, DEFS = RC.definitions(root.B2E_CATALOGUE_RELEVE), PDEF = {};
   DEFS.postes.forEach(function (p) { PDEF[p.id] = p; });
   var PIECES_TYPES = ['Séjour', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Entrée', 'Couloir', 'Bureau', 'Buanderie', 'Cellier', 'Garage', 'Sous-sol', 'Combles', 'Façades'];
