@@ -115,6 +115,36 @@ h3.zone { margin: 18px 4px 8px; font-size: 15px; color: var(--bleu3); display: f
 .tz .bd { position: absolute; top: 8px; right: 8px; background: var(--vert); color: #fff; font-size: 13px; font-weight: 700; border-radius: 12px; padding: 2px 8px; }
 .tz .grav { font-size: 12px; }
 .apercu { width: 100%; max-height: 34vh; object-fit: contain; background: #000; border-radius: 12px; display: block; margin-bottom: 4px; }
+/* lecteur DPE */
+.dpe-tete { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.dpe-etq { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 150px; }
+.dpe-etq .lettre { width: 52px; height: 52px; border-radius: 12px; display: grid; place-items: center; font-size: 30px; font-weight: 800; }
+.dpe-etq small { display: block; color: var(--texte2); font-size: 12px; } .dpe-etq b { font-size: 15px; }
+table.dpe-id { width: 100%; border-collapse: collapse; font-size: 14px; }
+table.dpe-id td { padding: 5px 2px; border-bottom: 1px solid var(--gris2); vertical-align: top; }
+table.dpe-id td:first-child { color: var(--texte2); width: 42%; }
+details.dpe-sec { background: #fff; border-radius: var(--r); margin-bottom: 12px; box-shadow: 0 1px 3px rgba(11,37,69,.08); overflow: hidden; }
+details.dpe-sec > summary { list-style: none; padding: 14px; font-weight: 700; font-size: 16px; display: flex; align-items: center; gap: 8px; cursor: pointer; }
+details.dpe-sec > summary::-webkit-details-marker { display: none; }
+details.dpe-sec > summary small { margin-left: auto; font-weight: 400; color: var(--texte2); font-size: 13px; }
+details.dpe-sec > summary::after { content: '▾'; color: var(--texte2); margin-left: 6px; } details.dpe-sec:not([open]) > summary::after { content: '▸'; }
+details.dpe-sec h4 { margin: 12px 14px 6px; font-size: 14px; }
+details.dpe-sec .puces { padding: 0 14px 12px; }
+.dpe-paroi { border-top: 1px solid var(--gris2); padding: 10px 14px 10px 12px; border-left: 5px solid var(--gris2); }
+.dpe-paroi.niv-b1 { border-left-color: #1a8f4c; } .dpe-paroi.niv-b2 { border-left-color: #7cc36b; } .dpe-paroi.niv-b3 { border-left-color: #f0a30a; } .dpe-paroi.niv-b4 { border-left-color: #d7221f; }
+.dpe-paroi .l1 { display: flex; align-items: baseline; gap: 6px; } .dpe-paroi .l1 small { color: var(--texte2); }
+.dpe-paroi .sf { margin-left: auto; font-weight: 700; white-space: nowrap; }
+.dpe-paroi .puces { padding: 6px 0 0; gap: 5px; }
+.dpe-paroi p { margin: 6px 0 0; font-size: 13px; color: var(--texte2); line-height: 1.35; }
+.niv, .pb, .pi, .pu { display: inline-block; font-size: 12.5px; padding: 3px 8px; border-radius: 10px; font-weight: 600; }
+.niv.n1 { background: #1a8f4c; color: #fff; } .niv.n2 { background: #cdeac3; color: #1e5a24; } .niv.n3 { background: #fde3b0; color: #7a4a00; } .niv.n4 { background: #d7221f; color: #fff; }
+.pb.b0 { background: var(--gris2); color: var(--texte2); } .pb.b1 { background: #dbe8f7; color: #1d4e89; } .pb.bm { background: #fff0d9; color: #8a5a00; }
+.pi.non { background: #fbe9e9; color: var(--rouge); } .pi.oui { background: var(--vert-clair); color: var(--vert2); } .pi.inc { background: var(--gris2); color: var(--texte2); }
+.pu { background: var(--gris); color: var(--texte); font-weight: 500; }
+.barre-d { display: flex; align-items: center; gap: 8px; padding: 6px 14px; font-size: 14px; }
+.barre-d .n { width: 42%; } .barre-d .g { flex: 1; height: 10px; background: var(--gris2); border-radius: 5px; overflow: hidden; } .barre-d .g i { display: block; height: 100%; background: var(--orange); }
+.barre-d .v { width: 42px; text-align: right; font-weight: 700; }
+.dpe-sys { border-top: 1px solid var(--gris2); padding: 10px 14px; font-size: 14px; line-height: 1.4; } .dpe-sys small { color: var(--texte2); } .dpe-sys .em { color: var(--texte2); margin-left: 10px; }
 
 </style>
 </head>
@@ -10359,12 +10389,264 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
 
 </script>
   <script>
+/* js/lecteur_dpe.js */
+/* B2E Relevé – lecteur de DPE / audit : zip Liciel (.LDossier, .zip) ou XML ADEME (.xml).
+   Tout est lu dans le téléphone : rien n'est envoyé nulle part. */
+(function (root) {
+  'use strict';
+  var L = { res: null, erreur: '', nomFichier: '' };
+
+  /* ---------- Zip (méthode « stocké » ou « deflate ») ---------- */
+  function inflate(data) {
+    if (typeof DecompressionStream === 'undefined') return Promise.reject(new Error('Ce navigateur ne sait pas décompresser les zip : mettez à jour le téléphone.'));
+    var flux = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    return new Response(flux).arrayBuffer().then(function (b) { return new Uint8Array(b); });
+  }
+  function dezip(buf) {
+    var u8 = new Uint8Array(buf), dv = new DataView(buf), fin = -1;
+    for (var i = u8.length - 22; i >= Math.max(0, u8.length - 70000); i--) if (dv.getUint32(i, true) === 0x06054b50) { fin = i; break; }
+    if (fin < 0) throw new Error('Ce fichier n\'est pas un zip lisible.');
+    var nb = dv.getUint16(fin + 10, true), p = dv.getUint32(fin + 16, true), E = {};
+    for (var n = 0; n < nb; n++) {
+      var fl = dv.getUint16(p + 8, true), meth = dv.getUint16(p + 10, true), tc = dv.getUint32(p + 20, true), ln = dv.getUint16(p + 28, true), le = dv.getUint16(p + 30, true), lc = dv.getUint16(p + 32, true), loc = dv.getUint32(p + 42, true);
+      var nom = new TextDecoder(fl & 0x800 ? 'utf-8' : 'windows-1252').decode(u8.subarray(p + 46, p + 46 + ln));
+      var dl = loc + 30 + dv.getUint16(loc + 26, true) + dv.getUint16(loc + 28, true);
+      E[nom] = { meth: meth, data: u8.subarray(dl, dl + tc) };
+      p += 46 + ln + le + lc;
+    }
+    return E;
+  }
+  function decoder(b) {
+    var debut = new TextDecoder('ascii').decode(b.subarray(0, 200)), enc = (/encoding=["']([\w-]+)["']/i.exec(debut) || [])[1];
+    if (enc && !/utf-?8/i.test(enc)) { try { return new TextDecoder(enc).decode(b); } catch (e) { return new TextDecoder('windows-1252').decode(b); } }
+    try { return new TextDecoder('utf-8', { fatal: true }).decode(b).replace(/^﻿/, ''); } catch (e) { return new TextDecoder('windows-1252').decode(b); }
+  }
+  function texte(E, nom) { var e = E[nom]; if (!e) return Promise.resolve(null); return (e.meth === 0 ? Promise.resolve(e.data) : inflate(e.data)).then(decoder); }
+
+  /* ---------- Outils ---------- */
+  function num(v) { if (v === null || v === undefined || v === '') return null; var n = Number(String(v).replace(',', '.').replace(/\s/g, '')); return isNaN(n) ? null : n; }
+  function fr(v, d) { if (v === null || v === undefined) return '—'; return Number(v).toLocaleString('fr-FR', { maximumFractionDigits: d === undefined ? 2 : d }); }
+  function esc(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+  var ORIENT = { 1: 'Sud', 2: 'Nord', 3: 'Est', 4: 'Ouest', 5: 'Horizontal' };
+  var ISOL = { 1: ['Isolation inconnue', 'inc'], 2: ['Non isolé', 'non'], 3: ['Isolé ITI (intérieur)', 'oui'], 4: ['Isolé ITE (extérieur)', 'oui'], 5: ['Isolation répartie (ITR)', 'oui'] };
+  // Niveau de performance (1 très bonne … 4 insuffisante), comme les pastilles de Liciel ; seuils de U par type de paroi
+  var SEUILS = { mur: [0.30, 0.45, 0.65], pb: [0.25, 0.45, 0.65], ph: [0.15, 0.25, 0.30], baie: [1.6, 2.2, 3.0], porte: [1.6, 2.2, 3.0] };
+  function niveau(type, u) { if (u === null || u === undefined) return null; var s = SEUILS[type]; return u < s[0] ? 1 : u < s[1] ? 2 : u < s[2] ? 3 : 4; }
+  var NIV = { 1: 'Très bonne', 2: 'Bonne', 3: 'Moyenne', 4: 'Insuffisante' };
+  function donnantSur(d) { var m = /donnant sur (.+?)(?: avec| \(|,|$)/i.exec(d || ''); return m ? m[1] : ''; }
+
+  /* ---------- XML ADEME (DPE ou audit) ---------- */
+  function lireXmlAdeme(txt) {
+    var doc = new DOMParser().parseFromString(txt, 'application/xml');
+    if (doc.getElementsByTagName('parsererror').length) throw new Error('XML illisible.');
+    var racine = doc.documentElement, estAudit = racine.nodeName === 'audit';
+    var log = estAudit ? (doc.getElementsByTagName('logement')[0] || racine) : racine;
+    function un(el, t) { var x = el && el.getElementsByTagName(t)[0]; return x ? x.textContent.trim() : ''; }
+    function tous(el, t) { return el ? Array.prototype.slice.call(el.getElementsByTagName(t)) : []; }
+    function de(el, t) { var d = el.getElementsByTagName('donnee_entree')[0]; return un(d, t); }
+    function di(el, t) { var d = el.getElementsByTagName('donnee_intermediaire')[0]; return num(un(d, t)); }
+    var R = { source: estAudit ? 'XML ADEME (audit, état initial)' : 'XML ADEME (DPE)', estAudit: estAudit, murs: [], plafonds: [], planchers: [], baies: [], portes: [], ponts: [], chauffage: [], ecs: [], ventilation: [], clim: [], enr: [], travaux: [] };
+    R.numero = un(racine, 'numero_dpe') || un(racine, 'numero_audit');
+    R.date = un(racine, 'date_etablissement_dpe') || un(racine, 'date_etablissement_audit') || un(racine, 'date_visite_diagnostiqueur');
+    R.adresse = un(racine, 'adresse_brut'); R.cp = un(racine, 'code_postal_brut'); R.commune = un(racine, 'nom_commune_brut');
+    R.logiciel = un(racine, 'version_logiciel');
+    R.annee = un(log, 'annee_construction'); R.surface = num(un(log, 'surface_habitable_logement')); R.niveaux = num(un(log, 'nombre_niveau_logement')); R.hsp = num(un(log, 'hsp'));
+    var sortie = log.getElementsByTagName('sortie')[0] || log;
+    R.classe = un(sortie, 'classe_bilan_dpe'); R.ep_m2 = num(un(sortie, 'ep_conso_5_usages_m2')); R.ges_classe = un(sortie, 'classe_emission_ges'); R.ges_m2 = num(un(sortie, 'emission_ges_5_usages_m2'));
+    R.ubat = num(un(sortie, 'ubat'));
+    R.qualite = { enveloppe: num(un(sortie, 'qualite_isol_enveloppe')), murs: num(un(sortie, 'qualite_isol_mur')), toiture: num(un(sortie, 'qualite_isol_plancher_haut_comble_perdu') || un(sortie, 'qualite_isol_plancher_haut_toit_terrasse') || un(sortie, 'qualite_isol_plancher_haut_comble_amenage')), planchers: num(un(sortie, 'qualite_isol_plancher_bas')), menuiseries: num(un(sortie, 'qualite_isol_menuiserie')) };
+    R.dep = { murs: num(un(sortie, 'deperdition_mur')), toiture: num(un(sortie, 'deperdition_plancher_haut')), planchers: num(un(sortie, 'deperdition_plancher_bas')), baies: num(un(sortie, 'deperdition_baie_vitree')),
+      portes: num(un(sortie, 'deperdition_porte')), ponts: num(un(sortie, 'deperdition_pont_thermique')), air: num(un(sortie, 'deperdition_renouvellement_air')) };
+    R.conso = { chauffage: num(un(sortie, 'ep_conso_ch')), ecs: num(un(sortie, 'ep_conso_ecs')), eclairage: num(un(sortie, 'ep_conso_eclairage')), auxiliaires: num(un(sortie, 'ep_conso_totale_auxiliaire')), refroidissement: num(un(sortie, 'ep_conso_fr')) };
+    var env = log.getElementsByTagName('enveloppe')[0] || log;
+    function paroi(el, type, ukey, skey) {
+      var d = de(el, 'description'), iso = ISOL[de(el, 'enum_type_isolation_id')], u = di(el, ukey), b = di(el, 'b');
+      var ep = num(de(el, 'epaisseur_isolation')), r = num(de(el, 'resistance_isolation'));
+      var nom = d.split(' - ')[0], reste = d.indexOf(' - ') > 0 ? d.slice(d.indexOf(' - ') + 3) : d;
+      return { nom: nom, description: reste, surface: num(de(el, skey)), orientation: ORIENT[de(el, 'enum_orientation_id')] || '', isolation: iso ? iso[0] : (/non isol/i.test(d) ? 'Non isolé' : /isol/i.test(d) ? 'Isolé' : ''), iso: iso ? iso[1] : (/non isol/i.test(d) ? 'non' : /isol/i.test(d) ? 'oui' : 'inc'),
+        epaisseur: ep, r: r, b: b, u: u, ub: u !== null && b !== null ? u * b : null, niveau: b === 0 ? null : niveau(type, u), donnant: donnantSur(d) };
+    }
+    tous(env, 'mur').forEach(function (m) { R.murs.push(paroi(m, 'mur', 'umur', 'surface_paroi_opaque')); });
+    tous(env, 'plancher_haut').forEach(function (m) { R.plafonds.push(paroi(m, 'ph', 'uph', 'surface_paroi_opaque')); });
+    tous(env, 'plancher_bas').forEach(function (m) { R.planchers.push(paroi(m, 'pb', 'upb_final', 'surface_paroi_opaque')); var x = R.planchers[R.planchers.length - 1]; if (x.u === null) { x.u = di(m, 'upb'); x.ub = x.u !== null && x.b !== null ? x.u * x.b : null; x.niveau = x.b === 0 ? null : niveau('pb', x.u); } });
+    tous(env, 'baie_vitree').forEach(function (m) {
+      var x = paroi(m, 'baie', 'uw', 'surface_totale_baie'); x.nb = num(de(m, 'nb_baie')); x.ujn = di(m, 'ujn'); x.sw = di(m, 'sw'); x.ug = di(m, 'ug');
+      if (x.u === null) x.u = num(de(m, 'uw_saisi')) || num(de(m, 'uw_1'));
+      x.niveau = x.b === 0 ? null : niveau('baie', x.ujn || x.u); x.ub = x.u !== null && x.b !== null ? (x.ujn || x.u) * x.b : null; R.baies.push(x);
+    });
+    tous(env, 'porte').forEach(function (m) { var x = paroi(m, 'porte', 'uporte', 'surface_porte'); x.nb = num(de(m, 'nb_porte')); R.portes.push(x); });
+    tous(env, 'pont_thermique').forEach(function (m) { R.ponts.push({ description: de(m, 'description'), l: num(de(m, 'l')), k: di(m, 'k') }); });
+    tous(log, 'installation_chauffage').forEach(function (ins) {
+      var gens = tous(ins, 'generateur_chauffage').map(function (g) { var an = g.getElementsByTagName('data_complementaires')[0]; return de(g, 'description') + (an && an.getAttribute('data-annee-installation') ? ' (installé en ' + an.getAttribute('data-annee-installation') + ')' : ''); });
+      var em = tous(ins, 'emetteur_chauffage').map(function (e) { return de(e, 'description'); }).filter(Boolean);
+      R.chauffage.push({ titre: de(ins, 'description'), surface: num(de(ins, 'surface_chauffee')), generateurs: gens, emetteurs: em });
+    });
+    tous(log, 'installation_ecs').forEach(function (ins) {
+      R.ecs.push({ titre: de(ins, 'description'), generateurs: tous(ins, 'generateur_ecs').map(function (g) { var v = num(de(g, 'volume_stockage')); return de(g, 'description') + (v ? ' – ballon ' + fr(v, 0) + ' L' : ''); }) });
+    });
+    tous(log, 'ventilation').forEach(function (v) { R.ventilation.push(de(v, 'description')); });
+    tous(log, 'climatisation').forEach(function (v) { R.clim.push(de(v, 'description')); });
+    tous(log, 'production_elec_enr').forEach(function (v) { R.enr.push(de(v, 'description')); });
+    tous(racine, 'travaux').forEach(function (t) { var d = un(t, 'description_travaux'); if (d) R.travaux.push({ description: d, perf: un(t, 'performance_recommande') }); });
+    return R;
+  }
+
+  /* ---------- Tables Liciel (zip sans XML ADEME) ---------- */
+  function lireLiciel(E, noms) {
+    function trouve(re) { return noms.filter(function (n) { return re.test(n); })[0]; }
+    var fc = trouve(/(^|\/)Table_Z_DPE_2020_Composants\.xml$/i);
+    if (!fc) throw new Error('Ni XML ADEME ni tables Liciel dans ce zip.');
+    return Promise.all([texte(E, fc), texte(E, trouve(/(^|\/)Table_Z_DPE_2020_General\.xml$/i)), texte(E, trouve(/(^|\/)Table_General_Bien\.xml$/i))]).then(function (t) {
+      function items(s) { return s ? (s.match(/<LiItem_[\s\S]*?<\/LiItem_[^>]*>/g) || []) : []; }
+      function col(it, c) { var m = new RegExp('<LiColonne_' + c + '>([\\s\\S]*?)</LiColonne_' + c + '>').exec(it || ''); return m ? m[1].replace(/&apos;/g, '\'').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').trim() : ''; }
+      function nettoie(x) { return (x || '').replace(/VbSimpleCr|VbDoubleCr/g, ' ').replace(/\s+/g, ' ').trim(); }
+      var gen = items(t[1])[0] || t[1] || '', bien = items(t[2])[0] || t[2] || '';
+      var R = { source: 'Zip Liciel (tables du logiciel)', murs: [], plafonds: [], planchers: [], baies: [], portes: [], ponts: [], chauffage: [], ecs: [], ventilation: [], clim: [], enr: [], travaux: [], liciel: true,
+        adresse: col(bien, 'Immeuble_Adresse1').split('#')[0], cp: col(bien, 'Immeuble_CP').split('#')[0], commune: col(bien, 'Immeuble_Commune').split('#')[0],
+        annee: col(gen, 'TXT_annee_construction'), surface: num(col(gen, 'TxtSurfaceHabitable')), niveaux: num(col(gen, 'Cmb_Nb_niveau')), hsp: num(col(gen, 'TxtHauteurMoyenSousPlafond')) };
+      var ref = /Dossiers_\d+\/([^/]+)\//.exec(fc); R.numero = ref ? ref[1] : '';
+      items(t[0]).forEach(function (it) {
+        var el = col(it, 'Elements'), d = nettoie(col(it, 'Descriptions')), nom = col(it, 'Elements_nom_Manuel') || col(it, 'Elements_nom');
+        var perf = col(it, 'Performance_Actuel').split('#'), ub = num((/U\.b=([\d,.]+)/.exec(col(it, 'Deperditions_Actuel')) || [])[1]);
+        var x = { nom: nom.replace(/\s+/g, ' '), description: d, surface: num(col(it, 'Surface_Actuel')), u: num(perf[0]), ub: ub, niveau: num(perf[1]), b: null, donnant: donnantSur(d),
+          isolation: /non isol/i.test(d) ? 'Non isolé' : /\bITE\b|par l.ext[ée]rieur|isolation ext/i.test(d) ? 'Isolé ITE (extérieur)' : /\bITI\b|par l.int[ée]rieur|isolation int/i.test(d) ? 'Isolé ITI (intérieur)' : /isol/i.test(d) ? 'Isolé' : '',
+          epaisseur: num((/\((\d+(?:[,.]\d+)?) ?cm\)/.exec(d) || /Ep\s*=\s*(\d+(?:[,.]\d+)?) ?cm/i.exec(d) || [])[1]), orientation: (/\b(Nord|Sud|Est|Ouest)\b/.exec(nom + ' ' + d) || [])[1] || '' };
+        x.iso = /^Non/.test(x.isolation) ? 'non' : x.isolation ? 'oui' : 'inc';
+        if (ub === 0) { x.b = 0; x.niveau = null; }
+        if (/^Mur/i.test(el)) R.murs.push(x); else if (/^Plafond/i.test(el)) R.plafonds.push(x); else if (/^Plancher/i.test(el)) R.planchers.push(x);
+        else if (/^Fen/i.test(el)) R.baies.push(x); else if (/^Porte/i.test(el)) R.portes.push(x);
+        else if (/^Ponts/i.test(el)) R.ponts.push({ description: d });
+        else if (/^Chauffage/i.test(el)) R.chauffage.push({ titre: nom, generateurs: [d], emetteurs: [] });
+        else if (/^ECS/i.test(el)) R.ecs.push({ titre: nom, generateurs: [d] });
+        else if (/^Ventilation/i.test(el)) R.ventilation.push(d);
+        else if (/^Climatisation|^Refroid/i.test(el)) R.clim.push(d);
+      });
+      return R;
+    });
+  }
+
+  /* ---------- Ouverture d'un fichier ---------- */
+  function ouvrir(f) {
+    L.nomFichier = f.name; L.erreur = ''; L.res = null;
+    return f.arrayBuffer().then(function (buf) {
+      var u8 = new Uint8Array(buf);
+      if (u8[0] === 0x50 && u8[1] === 0x4b) {
+        var E = dezip(buf), noms = Object.keys(E);
+        var xs = noms.filter(function (n) { return /\.xml$/i.test(n) && !/\/XML\/Table_|LICIEL_Dossiers|Resume|Terrain|prelevements/i.test(n); });
+        xs.sort(function (a, b) { return (/Dossier_ADEME\.signed\.xml$/i.test(b) ? 1 : 0) - (/Dossier_ADEME\.signed\.xml$/i.test(a) ? 1 : 0); });
+        return (function essai(i) {
+          if (i >= xs.length) return lireLiciel(E, noms);
+          return texte(E, xs[i]).then(function (t) { if (t && /<(dpe|audit)[\s>]/.test(t) && /<(enveloppe|logement)[\s>]/.test(t)) { var r = lireXmlAdeme(t); r.source += ' – dans le zip Liciel'; if (!r.numero) { var m = /Dossiers_\d+\/([^/]+)\//.exec(xs[i]); r.numero = m ? m[1] + ' (non encore enregistré à l\'ADEME)' : ''; } return r; } return essai(i + 1); });
+        })(0);
+      }
+      var t = decoder(u8);
+      if (!/<(dpe|audit)[\s>]/.test(t)) throw new Error('Ce XML n\'est pas un DPE ou un audit ADEME.');
+      return lireXmlAdeme(t);
+    }).then(function (r) { L.res = r; return r; }, function (e) { L.erreur = e.message || String(e); throw e; });
+  }
+
+  /* ---------- Affichage ---------- */
+  var COUL = { A: '#009c6d', B: '#52b153', C: '#a5cc74', D: '#f4e70f', E: '#f0b40f', F: '#eb8235', G: '#d7221f' };
+  function etiquette(c, val, unite, titre) {
+    return '<div class="dpe-etq"><span class="lettre" style="background:' + (COUL[c] || '#999') + ';color:' + (/[DE]/.test(c) ? '#1b2430' : '#fff') + '">' + esc(c || '?') + '</span><div><small>' + titre + '</small><b>' + (val !== null && val !== undefined ? fr(val, 0) + ' ' + unite : '—') + '</b></div></div>';
+  }
+  function pastille(n) { return n ? '<span class="niv n' + n + '">' + NIV[n] + '</span>' : ''; }
+  function puceB(b) {
+    if (b === null || b === undefined) return '';
+    if (b === 0) return '<span class="pb b0">b = 0 · pas de déperdition</span>';
+    if (b >= 0.999) return '<span class="pb b1">b = 1 · extérieur</span>';
+    return '<span class="pb bm">b = ' + fr(b, 2) + ' · local non chauffé</span>';
+  }
+  function puceIso(x) { if (!x.isolation) return ''; return '<span class="pi ' + x.iso + '">' + esc(x.isolation) + (x.epaisseur ? ' · ' + fr(x.epaisseur, 1) + ' cm' : '') + (x.r ? ' · R ' + fr(x.r, 2) : '') + '</span>'; }
+  /** Parties d'une même paroi (« Mur 1 (p1) », « (p2) ») identiques : regroupées, surfaces additionnées */
+  function regrouper(L2) {
+    var G = [], idx = {};
+    L2.forEach(function (x) {
+      var base = (x.nom || '').replace(/\s*\(p\d+\)\s*$/i, ''), k = [base, x.description, x.u, x.b, x.isolation, x.epaisseur].join('|');
+      if (idx[k] !== undefined) { var g = G[idx[k]]; g.surface = (g.surface || 0) + (x.surface || 0); g.parties++; return; }
+      var c = {}; Object.keys(x).forEach(function (q) { c[q] = x[q]; }); c.nom = base; c.parties = 1; idx[k] = G.length; G.push(c);
+    });
+    return G;
+  }
+  function carteParois(titre, ico, L0, opts) {
+    if (!L0.length) return '';
+    var L2 = regrouper(L0), tot = L2.reduce(function (a, x) { return a + (x.surface || 0); }, 0);
+    var iso = L2.filter(function (x) { return x.iso === 'oui'; }).reduce(function (a, x) { return a + (x.surface || 0); }, 0);
+    var non = L2.filter(function (x) { return x.iso === 'non'; }).reduce(function (a, x) { return a + (x.surface || 0); }, 0);
+    var h = '<details class="dpe-sec" open><summary><span>' + ico + ' ' + titre + '</span><small>' + L2.length + ' · ' + fr(tot, 1) + ' m²' + (opts && opts.baie ? '' : (iso ? ' · ' + fr(iso, 0) + ' isolés' : '') + (non ? ' · ' + fr(non, 0) + ' non isolés' : '')) + '</small></summary>';
+    L2.forEach(function (x) {
+      h += '<div class="dpe-paroi niv-b' + (x.niveau || 0) + '"><div class="l1"><b>' + esc(x.nom || titre) + '</b>' + (x.orientation && (x.nom || '').indexOf(x.orientation) < 0 ? ' <small>' + esc(x.orientation) + '</small>' : '') +
+        '<span class="sf">' + (x.surface !== null && x.surface !== undefined ? fr(x.surface, 2) + ' m²' : '') + (x.nb > 1 ? ' · ' + x.nb + ' u.' : '') + (x.parties > 1 ? ' <small>(' + x.parties + ' parties)</small>' : '') + '</span></div>' +
+        '<div class="puces">' + puceIso(x) + pastille(x.niveau) + puceB(x.b) +
+        (x.u !== null && x.u !== undefined ? '<span class="pu">' + (opts && opts.baie ? 'Uw' : 'U') + ' ' + fr(x.u, 2) + '</span>' : '') +
+        (x.ujn ? '<span class="pu">Ujn ' + fr(x.ujn, 2) + '</span>' : '') + (x.sw ? '<span class="pu">Sw ' + fr(x.sw, 2) + '</span>' : '') +
+        (x.ub !== null && x.ub !== undefined && !(opts && opts.baie) ? '<span class="pu">U.b ' + fr(x.ub, 2) + '</span>' : '') + '</div>' +
+        '<p>' + esc(x.description) + '</p></div>';
+    });
+    return h + '</details>';
+  }
+  function vueResultat(r) {
+    var h = '<div class="carte"><div class="dpe-tete">' + (r.classe ? etiquette(r.classe, r.ep_m2, 'kWh/m²/an', 'Énergie') : '') + (r.ges_classe ? etiquette(r.ges_classe, r.ges_m2, 'kg CO₂/m²/an', 'Climat') : '') + '</div>' +
+      '<table class="dpe-id">' + [['Référence', r.numero], ['Date', r.date ? new Date(r.date).toLocaleDateString('fr-FR') : ''], ['Adresse', [r.adresse, r.cp, r.commune].filter(Boolean).join(' ')], ['Construction', r.annee],
+        ['Surface habitable', r.surface ? fr(r.surface, 2) + ' m²' : ''], ['Niveaux', r.niveaux], ['Hauteur sous plafond', r.hsp ? fr(r.hsp, 2) + ' m' : ''], ['Logiciel', r.logiciel], ['Source', r.source]]
+        .filter(function (x) { return x[1]; }).map(function (x) { return '<tr><td>' + x[0] + '</td><td>' + esc(x[1]) + '</td></tr>'; }).join('') + '</table></div>';
+    if (r.dep && Object.keys(r.dep).some(function (k) { return r.dep[k]; })) {
+      var noms = { murs: 'Murs', toiture: 'Toiture / plafonds', planchers: 'Planchers bas', baies: 'Fenêtres', portes: 'Portes', ponts: 'Ponts thermiques', air: 'Renouvellement d\'air' };
+      var tot = Object.keys(r.dep).reduce(function (a, k) { return a + (r.dep[k] || 0); }, 0);
+      h += '<details class="dpe-sec" open><summary><span>📉 Déperditions</span><small>' + fr(tot, 0) + ' W/K' + (r.ubat ? ' · Ubat ' + fr(r.ubat, 2) : '') + '</small></summary>';
+      Object.keys(noms).sort(function (a, b) { return (r.dep[b] || 0) - (r.dep[a] || 0); }).forEach(function (k) {
+        var v = r.dep[k] || 0, p = tot ? v / tot * 100 : 0;
+        h += '<div class="barre-d"><span class="n">' + noms[k] + '</span><span class="g"><i style="width:' + p.toFixed(1) + '%"></i></span><span class="v">' + fr(p, 0) + ' %</span></div>';
+      });
+      if (r.qualite && Object.keys(r.qualite).some(function (k) { return r.qualite[k]; })) {
+        h += '<h4>Qualité de l\'isolation (DPE)</h4><div class="puces">' + [['enveloppe', 'Enveloppe'], ['murs', 'Murs'], ['toiture', 'Toiture'], ['planchers', 'Planchers'], ['menuiseries', 'Menuiseries']]
+          .filter(function (x) { return r.qualite[x[0]]; }).map(function (x) { return '<span class="niv n' + r.qualite[x[0]] + '">' + x[1] + ' : ' + NIV[r.qualite[x[0]]] + '</span>'; }).join('') + '</div>';
+      }
+      h += '</details>';
+    }
+    if (r.conso && Object.keys(r.conso).some(function (k) { return r.conso[k]; }) && r.surface) {
+      h += '<details class="dpe-sec"><summary><span>⚡ Consommations (énergie primaire)</span></summary><table class="dpe-id">' + [['chauffage', 'Chauffage'], ['ecs', 'Eau chaude'], ['refroidissement', 'Refroidissement'], ['eclairage', 'Éclairage'], ['auxiliaires', 'Auxiliaires']]
+        .filter(function (x) { return r.conso[x[0]]; }).map(function (x) { return '<tr><td>' + x[1] + '</td><td>' + fr(r.conso[x[0]], 0) + ' kWh · ' + fr(r.conso[x[0]] / r.surface, 0) + ' kWh/m²</td></tr>'; }).join('') + '</table></details>';
+    }
+    h += carteParois('Murs', '🧱', r.murs) + carteParois('Plafonds / toiture', '🏠', r.plafonds) + carteParois('Planchers bas', '🟫', r.planchers) + carteParois('Fenêtres et portes-fenêtres', '🪟', r.baies, { baie: true }) + carteParois('Portes', '🚪', r.portes);
+    if (r.ponts.length) h += '<details class="dpe-sec"><summary><span>🔗 Ponts thermiques</span><small>' + r.ponts.length + '</small></summary>' + r.ponts.map(function (p) { return '<div class="dpe-sys">' + esc(p.description) + (p.l ? ' <small>· ' + fr(p.l, 1) + ' m' + (p.k !== null && p.k !== undefined ? ' · k ' + fr(p.k, 2) : '') + '</small>' : '') + '</div>'; }).join('') + '</details>';
+    function sys(titre, ico, L2, f) { return L2.length ? '<details class="dpe-sec" open><summary><span>' + ico + ' ' + titre + '</span></summary>' + L2.map(f).join('') + '</details>' : ''; }
+    h += sys('Chauffage', '🔥', r.chauffage, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + (c.surface ? ' <small>· ' + fr(c.surface, 1) + ' m² chauffés</small>' : '') + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + c.emetteurs.map(function (g) { return '<div class="em">↳ ' + esc(g) + '</div>'; }).join('') + '</div>'; });
+    h += sys('Eau chaude sanitaire', '🚿', r.ecs, function (c) { return '<div class="dpe-sys"><b>' + esc(c.titre || 'Installation') + '</b>' + c.generateurs.filter(Boolean).map(function (g) { return '<div>• ' + esc(g) + '</div>'; }).join('') + '</div>'; });
+    h += sys('Ventilation', '🌀', r.ventilation, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
+    h += sys('Climatisation', '❄️', r.clim, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
+    h += sys('Production d\'électricité renouvelable', '☀️', r.enr, function (v) { return '<div class="dpe-sys">' + esc(v) + '</div>'; });
+    if (r.travaux.length) h += '<details class="dpe-sec"><summary><span>🛠 Travaux recommandés par le DPE</span><small>' + r.travaux.length + '</small></summary>' + r.travaux.map(function (t) { return '<div class="dpe-sys">' + esc(t.description) + (t.perf ? ' <small>· ' + esc(t.perf) + '</small>' : '') + '</div>'; }).join('') + '</details>';
+    h += '<p class="aide" style="text-align:center">Les pastilles Très bonne → Insuffisante reprennent les seuils de U du DPE' + (r.liciel ? ' (valeurs de Liciel).' : ', à titre indicatif.') + '</p>';
+    return h;
+  }
+  function vue(haut) {
+    var h = haut('Lire un DPE / audit', L.res ? L.nomFichier : 'Zip Liciel ou XML ADEME', '#/') + '<main>';
+    if (!L.res) {
+      h += '<div class="carte"><p class="aide">Ouvrez un zip Liciel (.LDossier ou .zip) ou le XML d\'un DPE / audit (celui de l\'ADEME, que tout diagnostiqueur peut fournir). Tout est lu dans le téléphone : rien n\'est envoyé.</p>' +
+        '<label class="gros">📂 Choisir le fichier<input type="file" id="f-dpe" accept=".xml,.zip,.LDossier,.ldossier,application/xml,text/xml,application/zip,application/octet-stream" hidden></label>' +
+        (L.erreur ? '<div class="info att">' + esc(L.erreur) + '</div>' : '') + '</div>';
+    } else h += vueResultat(L.res) + '<label class="gros sec">📂 Ouvrir un autre fichier<input type="file" id="f-dpe" accept=".xml,.zip,.LDossier,.ldossier,application/xml,text/xml,application/zip,application/octet-stream" hidden></label>';
+    return h + '</main>';
+  }
+  document.addEventListener('change', function (e) {
+    var t = e.target; if (t.id !== 'f-dpe' || !t.files[0]) return;
+    var f = t.files[0]; t.value = '';
+    var app = document.getElementById('app'); app.querySelector('main').insertAdjacentHTML('afterbegin', '<div class="info">Lecture de ' + esc(f.name) + '…</div>');
+    ouvrir(f).then(function () { if (location.hash !== '#/dpe') location.hash = '#/dpe'; else root.dispatchEvent(new HashChangeEvent('hashchange')); root.scrollTo(0, 0); },
+      function () { root.dispatchEvent(new HashChangeEvent('hashchange')); });
+  });
+  root.B2E_LECTEUR = { vue: vue, ouvrir: ouvrir, lireXmlAdeme: lireXmlAdeme, etat: L, fermer: function () { L.res = null; L.erreur = ''; } };
+})(window);
+
+</script>
+  <script>
 /* js/releve.js */
 /* B2E Relevé – appli téléphone : relevés de site pièce par pièce, envoyés ensuite à B2E Chiffrage.
    Tout reste dans le téléphone (aucun serveur). */
 (function (root) {
   'use strict';
-  var VERSION = '1.2.0';
+  var VERSION = '1.3.0';
   var RC = root.B2E_RELEVE, DEFS = RC.definitions(root.B2E_CATALOGUE_RELEVE), PDEF = {};
   DEFS.postes.forEach(function (p) { PDEF[p.id] = p; });
   var PIECES_TYPES = ['Séjour', 'Cuisine', 'Chambre', 'Salle de bains', 'WC', 'Entrée', 'Couloir', 'Bureau', 'Buanderie', 'Cellier', 'Garage', 'Sous-sol', 'Combles', 'Façades'];
@@ -10441,7 +10723,8 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
     var h = haut('B2E Relevé', 'Relevés sur site pour B2E Chiffrage') + '<main>' +
       '<button class="gros" data-a="nouveau">＋ Nouveau relevé</button>' +
       '<button class="gros bleu" data-a="scanner">📷 Scanner le QR code du dossier</button>' +
-      '<label class="gros sec">📂 Ouvrir un dossier préparé (fichier)<input type="file" id="f-dossier" accept=".json,application/json,.b2edossier" hidden></label>';
+      '<label class="gros sec">📂 Ouvrir un dossier préparé (fichier)<input type="file" id="f-dossier" accept=".json,application/json,.b2edossier" hidden></label>' +
+      '<button class="gros sec" data-a="aller" data-h="#/dpe">📄 Lire un DPE / audit (zip Liciel ou XML)</button>';
     if (!etat.releves.length) h += '<div class="vide">Aucun relevé pour l\'instant.<br>Préparez le dossier dans B2E Chiffrage (bouton « Relevé sur site ») puis scannez son QR code, ou créez un relevé directement avec la référence du dossier.</div>';
     else {
       h += '<h3 style="margin:18px 4px 8px;font-size:15px;color:var(--texte2)">Mes relevés</h3>';
@@ -10661,7 +10944,8 @@ window.B2E_CATALOGUE_RELEVE = {"version": "2026.11.27d", "gestes": [{"id": "ITI"
   function rendre() {
     var x = location.hash.replace(/^#\/?/, '').split('/'), r;
     etat.ui.rid = x[0] === 'r' ? x[1] : null; etat.ui.pid = x[2] === 'p' ? x[3] : null; etat.ui.patho = x[2] === 'patho' && x[3] && x[3] !== 'z' ? decodeURIComponent(x[3]) : null;
-    if (x[0] === 'nouveau') app.innerHTML = vueNouveau();
+    if (x[0] === 'dpe' && root.B2E_LECTEUR) app.innerHTML = root.B2E_LECTEUR.vue(haut);
+    else if (x[0] === 'nouveau') app.innerHTML = vueNouveau();
     else if (x[0] === 'r' && (r = rel())) {
       if (x[2] === 'postes') app.innerHTML = vuePostes(r);
       else if (x[2] === 'p' && piece(r)) app.innerHTML = vuePiece(r, piece(r));
